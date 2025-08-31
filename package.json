@@ -1,0 +1,48 @@
+{
+  "name": "ghibli-food-platform",
+  "version": "1.0.0",
+  "description": "Integrated Ghibli Food Recipe Platform - Complete web ecosystem",
+  "scripts": {
+    "dev:frontend": "cd Front-End-Web/Ghibli-Food-Receipt && npm run dev",
+    "dev:backend": "cd Back-End-Web/Ghibli-Food-Receipt-API && npm run dev", 
+    "dev:ml": "cd Machine-Learnimg-Web/Ghibli-Food-ML && source venv/bin/activate && python src/main.py",
+    "dev:database": "cd Database-Web/Ghibli-Food-Database && npm run admin",
+    "dev:monitoring": "cd Monitoring-Web && docker-compose up -d",
+    "dev:security": "cd Security-Web && docker-compose up -d",
+    "dev:all": "concurrently \"npm run dev:database\" \"npm run dev:backend\" \"npm run dev:ml\" \"npm run dev:frontend\"",
+    "install:all": "npm run install:frontend && npm run install:backend && npm run install:database && npm run install:ml && npm run install:monitoring && npm run install:security",
+    "install:frontend": "cd Front-End-Web/Ghibli-Food-Receipt && npm install",
+    "install:backend": "cd Back-End-Web/Ghibli-Food-Receipt-API && npm install", 
+    "install:database": "cd Database-Web/Ghibli-Food-Database && npm install",
+    "install:ml": "cd Machine-Learnimg-Web/Ghibli-Food-ML && python -m venv venv && source venv/bin/activate && pip install -r requirements.txt",
+    "install:monitoring": "cd Monitoring-Web && npm install",
+    "install:security": "cd Security-Web && npm install",
+    "test:all": "npm run test:frontend && npm run test:backend && npm run test:ml",
+    "test:frontend": "cd Front-End-Web/Ghibli-Food-Receipt && npm test",
+    "test:backend": "cd Back-End-Web/Ghibli-Food-Receipt-API && npm test",
+    "test:ml": "cd Machine-Learnimg-Web/Ghibli-Food-ML && source venv/bin/activate && pytest",
+    "docker:dev": "cd DevOps-Web/Ghibli-Food-DevOps && docker-compose up -d",
+    "docker:monitoring": "cd Monitoring-Web && docker-compose up -d",
+    "docker:security": "cd Security-Web && docker-compose up -d",
+    "docker:stop": "cd DevOps-Web/Ghibli-Food-DevOps && docker-compose down && cd ../../Monitoring-Web && docker-compose down && cd ../Security-Web && docker-compose down",
+    "setup": "git submodule update --init --recursive && npm run install:all"
+  },
+  "devDependencies": {
+    "concurrently": "^8.2.2"
+  },
+  "keywords": [
+    "ghibli",
+    "food",
+    "recipe",
+    "react", 
+    "nodejs",
+    "python",
+    "machine-learning",
+    "devops",
+    "monitoring",
+    "security",
+    "full-stack"
+  ],
+  "author": "Your Name",
+  "license": "MIT"
+}

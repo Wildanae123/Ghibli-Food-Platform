@@ -1,0 +1,210 @@
+version: '3.8'
+
+services:
+  keycloak:
+    image: quay.io/keycloak/keycloak:22.0
+    container_name: ghibli-security-keycloak
+    ports:
+      - "8080:8080"
+    environment:
+      - KEYCLOAK_ADMIN=${KEYCLOAK_ADMIN_USER:-admin}
+      - KEYCLOAK_ADMIN_PASSWORD=${KEYCLOAK_ADMIN_PASSWORD:-admin123}
+      - KC_DB=postgres
+      - KC_DB_URL=jdbc:postgresql://keycloak-postgres:5432/keycloak
+      - KC_DB_USERNAME=keycloak
+      - KC_DB_PASSWORD=keycloak123
+      - KC_HOSTNAME_STRICT=false
+      - KC_HOSTNAME_STRICT_HTTPS=false
+      - KC_HTTP_ENABLED=true
+      - KC_HEALTH_ENABLED=true
+      - KC_METRICS_ENABLED=true
+    command: start-dev
+    volumes:
+      - ./config/keycloak/themes:/opt/keycloak/themes
+      - ./config/keycloak/realm:/opt/keycloak/data/import
+    networks:
+      - security
+    restart: unless-stopped
+    depends_on:
+      - keycloak-postgres
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://localhost:8080/health/ready || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  keycloak-postgres:
+    image: postgres:15-alpine
+    container_name: ghibli-security-keycloak-db
+    environment:
+      - POSTGRES_DB=keycloak
+      - POSTGRES_USER=keycloak
+      - POSTGRES_PASSWORD=keycloak123
+    volumes:
+      - keycloak_db_data:/var/lib/postgresql/data
+    networks:
+      - security
+    restart: unless-stopped
+
+  vault:
+    image: hashicorp/vault:1.15.0
+    container_name: ghibli-security-vault
+    ports:
+      - "8200:8200"
+    environment:
+      - VAULT_DEV_ROOT_TOKEN_ID=${VAULT_ROOT_TOKEN:-hvs.dev-root-token}
+      - VAULT_DEV_LISTEN_ADDRESS=0.0.0.0:8200
+      - VAULT_ADDR=http://0.0.0.0:8200
+    cap_add:
+      - IPC_LOCK
+    volumes:
+      - vault_data:/vault/data
+      - ./config/vault:/vault/config
+    command: vault server -dev -dev-root-token-id=${VAULT_ROOT_TOKEN:-hvs.dev-root-token}
+    networks:
+      - security
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "vault status || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  security-gateway:
+    image: nginx:1.25-alpine
+    container_name: ghibli-security-gateway
+    ports:
+      - "8443:443"
+      - "8080:80"
+    volumes:
+      - ./config/nginx/nginx.conf:/etc/nginx/nginx.conf
+      - ./config/nginx/conf.d:/etc/nginx/conf.d
+      - ./config/ssl:/etc/ssl/certs
+    networks:
+      - security
+      - ghibli-network
+    restart: unless-stopped
+    depends_on:
+      - keycloak
+
+  trivy:
+    image: aquasec/trivy:latest
+    container_name: ghibli-security-trivy
+    volumes:
+      - trivy_cache:/root/.cache/trivy
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - ./scans:/scans
+    environment:
+      - TRIVY_CACHE_DIR=/root/.cache/trivy
+      - TRIVY_DB_REPOSITORY=ghcr.io/aquasecurity/trivy-db
+    command: ["server", "--listen", "0.0.0.0:4954"]
+    ports:
+      - "4954:4954"
+    networks:
+      - security
+    restart: unless-stopped
+
+  falco:
+    image: falcosecurity/falco-no-driver:0.36.0
+    container_name: ghibli-security-falco
+    privileged: true
+    pid: host
+    volumes:
+      - /var/run/docker.sock:/host/var/run/docker.sock
+      - /proc:/host/proc:ro
+      - /sys:/host/sys:ro
+      - /boot:/host/boot:ro
+      - /lib/modules:/host/lib/modules:ro
+      - ./config/falco:/etc/falco
+    environment:
+      - FALCO_GRPC_ENABLED=true
+      - FALCO_GRPC_BIND_ADDRESS=0.0.0.0:5060
+      - FALCO_LOG_LEVEL=info
+    ports:
+      - "5060:5060"
+    networks:
+      - security
+    restart: unless-stopped
+
+  wazuh-manager:
+    image: wazuh/wazuh-manager:4.5.0
+    container_name: ghibli-security-wazuh-manager
+    ports:
+      - "1514:1514"
+      - "1515:1515"
+      - "514:514/udp"
+      - "55000:55000"
+    environment:
+      - WAZUH_MANAGER_ADMIN_USER=admin
+      - WAZUH_MANAGER_ADMIN_PASSWORD=SecretPassword
+    volumes:
+      - wazuh_manager_data:/var/ossec/data
+      - wazuh_manager_logs:/var/ossec/logs
+      - wazuh_manager_etc:/var/ossec/etc
+    networks:
+      - security
+    restart: unless-stopped
+
+  security-scanner:
+    build:
+      context: ./scanner
+      dockerfile: Dockerfile
+    container_name: ghibli-security-scanner
+    environment:
+      - SCANNER_INTERVAL=${SCANNER_INTERVAL:-3600}
+      - TRIVY_SERVER=http://trivy:4954
+      - VAULT_URL=http://vault:8200
+      - VAULT_TOKEN=${VAULT_ROOT_TOKEN:-hvs.dev-root-token}
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - ./scans:/scans
+    networks:
+      - security
+    restart: unless-stopped
+    depends_on:
+      - trivy
+      - vault
+
+  owasp-zap:
+    image: owasp/zap2docker-stable
+    container_name: ghibli-security-zap
+    ports:
+      - "8090:8080"
+    volumes:
+      - ./config/zap:/zap/wrk
+    user: zap
+    command: zap-webswing.sh
+    networks:
+      - security
+    restart: unless-stopped
+
+  # Certificate Authority for development
+  step-ca:
+    image: smallstep/step-ca:latest
+    container_name: ghibli-security-ca
+    ports:
+      - "9000:9000"
+    volumes:
+      - step_ca_data:/home/step
+      - ./config/step-ca:/home/step/config
+    environment:
+      - DOCKER_STEPCA_INIT_NAME="Ghibli Food Security CA"
+      - DOCKER_STEPCA_INIT_DNS_NAMES="localhost,step-ca,security-ca.ghibli-food.local"
+    networks:
+      - security
+    restart: unless-stopped
+
+volumes:
+  keycloak_db_data:
+  vault_data:
+  trivy_cache:
+  wazuh_manager_data:
+  wazuh_manager_logs:
+  wazuh_manager_etc:
+  step_ca_data:
+
+networks:
+  security:
+    driver: bridge
+  ghibli-network:
+    external: true

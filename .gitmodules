@@ -1,0 +1,21 @@
+[submodule "Front-End-Web"]
+	path = Front-End-Web
+	url = https://github.com/Wildanae123/front-end-web.git
+[submodule "Back-End-Web"]
+	path = Back-End-Web
+	url = https://github.com/Wildanae123/back-end-web.git
+[submodule "Database-Web"]
+	path = Database-Web
+	url = https://github.com/Wildanae123/database-web.git
+[submodule "Machine-Learnimg-Web"]
+	path = Machine-Learnimg-Web
+	url = https://github.com/Wildanae123/machine-learning-web.git
+[submodule "DevOps-Web"]
+	path = DevOps-Web
+	url = https://github.com/Wildanae123/devops-web.git
+[submodule "Monitoring-Web"]
+	path = Monitoring-Web
+	url = https://github.com/Wildanae123/monitoring-web.git
+[submodule "Security-Web"]
+	path = Security-Web
+	url = https://github.com/Wildanae123/security-web.git
